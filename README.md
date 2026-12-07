@@ -1,95 +1,118 @@
 # LLMs for Automated ICD-10 Coding of Portuguese Obstetric Clinical Notes
 
-This repository contains the experimental pipeline, evaluation code, and
-analysis notebooks accompanying the paper:
+This repository contains the data on ICD-10 code assignments, the experimental pipeline,
+and the evaluation notebooks accompanying the paper:
 
-**“Evaluating Large Language Models for Hierarchical ICD-10 Coding of Obstetric Clinical Notes in Brazilian Portuguese”**
+**"Large Language Models for Automated ICD-10 Coding of Obstetric Clinical Notes in Portuguese: Comparison With Human Coders"**
+
+Ricardo da Silva Santos, Murilo Gleyson Gazzola, Paulo Marcelino Figueira, Adriana Gomes Luz,
+Rodolfo de Carvalho Pacagnella, Cristiano Torezzan
+
+Preprint: https://doi.org/10.21203/rs.3.rs-8712058/v1
 
 ---
 
 ## 📌 Overview
 
-Automatic ICD-10 coding from free-text clinical notes remains a challenging
-problem, particularly in languages other than English.  
-This work provides:
+Automated ICD-10 coding from free-text clinical notes remains challenging,
+particularly in languages other than English. This work provides:
 
-- A systematic benchmark of multiple general-purpose LLMs
-- Evaluation at both three-character category and full (leaf-level) specificity
-- Controlled Portuguese → English translation experiments
-- Contextualization of model performance against blinded human validation
+- A benchmark of five general-purpose LLMs and one fine-tuned variant on 1,117 obstetric discharge summaries in Brazilian Portuguese
+- Evaluation at both the three-character category level and the full (leaf) level
+- A controlled Portuguese → English translation experiment
+- Contextualization of model performance against blinded clinician validation
 - Bootstrap-based uncertainty estimation (95% confidence intervals)
 
-All experiments are conducted deterministically (temperature = 0) and follow
-a fully reproducible, modular pipeline.
+All model calls used deterministic decoding (temperature = 0).
 
 ---
 
 ## 🧠 Models Evaluated
 
-The benchmark includes the following models (accessed via API):
+All models were accessed via vendor APIs (inference on June 10–11, 2025, UTC):
 
-- GPT-4o  
-- GPT-4o-mini  
-- Sabiá-3.1  
-- DeepSeek-V3  
-- Gemini 1.5 Flash  
-- Fine-tuned GPT-4o-mini (specialist variant)
+- GPT-4o
+- GPT-4o-mini
+- Sabiá-3.1
+- DeepSeek-V3
+- Gemini 1.5 Flash
+- Fine-tuned GPT-4o-mini (specialist variant trained only on ICD-10 code–description pairs; no clinical notes were used for training)
 
-Model outputs are constrained to structured JSON and validated using
-ICD-10 normalization and regex-based filtering.
-
----
-
-## 🔁 Experimental Pipeline
-
-The workflow is organized into six sequential notebooks:
-
-1. **LLM inference (Portuguese)**  
-   Runs deterministic ICD-10 coding on Portuguese clinical notes.
-
-2. **Portuguese → English translation**  
-   Applies three translation strategies:
-   - Google Translate
-   - GPT-based translation
-   - Sabiá-based translation
-
-3. **LLM inference (English)**  
-   Repeats ICD-10 coding using English-translated notes.
-
-4. **Bootstrap confidence intervals (Portuguese)**  
-   Computes 95% CIs for precision, recall, and F1-score via non-parametric
-   bootstrap resampling (10,000 resamples, note-level).
-
-5. **Bootstrap confidence intervals (English)**  
-   Identical bootstrap analysis for translated notes.
-
-6. **Aggregation and visualization**  
-   Generates the final tables and figures reported in the paper and supplement.
-
-Each notebook is self-documented and can be read independently.
+Model outputs were constrained to JSON and validated with ICD-10 normalization and regex-based filtering.
 
 ---
 
-## 📊 Evaluation and Statistics
+## 📂 Repository Structure
+
+```
+Data/
+  Data_LLMs_Processed.pkl     # ICD-10 codes per note: human reference + six model arms (no clinical text)
+notebooks/
+  llms_inference_pt.ipynb     # 1. LLM inference on Portuguese notes
+  translate_notes.ipynb       # 2. Portuguese → English translation (Google Translate, GPT-4o-mini, Sabiá-3.1)
+  llm_inference_en.ipynb      # 3. LLM inference on English-translated notes
+  bootstrap_ci_pt.ipynb       # 4. Bootstrap 95% CIs, Portuguese condition
+  bootstrap_ci_en.ipynb       # 5. Bootstrap 95% CIs, English condition
+  EDA_Models.ipynb            # 6. Aggregation, tables, and figures
+```
+
+Google Translate achieved the best translation scores among the three engines and was adopted for the English-input experiment.
+
+---
+
+## 📊 Data
+
+`Data/Data_LLMs_Processed.pkl` is a pandas DataFrame with **1,117 rows (one per discharge note)** and
+**7 columns**, each holding a list of ICD-10 codes:
+
+| Column | Content |
+|---|---|
+| `21. CID de Alta` | Human reference (gold standard) |
+| `API GPT‑4o` | GPT-4o |
+| `API GPT-Mini` | GPT-4o-mini |
+| `API Maritalk` | Sabiá-3.1 |
+| `API Deep-Seek` | DeepSeek-V3 |
+| `API Gemini` | Gemini 1.5 Flash |
+| `API modelo Tunado` | Fine-tuned GPT-4o-mini |
+
+These code lists are sufficient to reproduce all precision, recall, F1, and bootstrap results reported in the paper.
+
+```python
+import pandas as pd
+
+df = pd.read_pickle("Data/Data_LLMs_Processed.pkl")
+print(df.shape)          # (1117, 7)
+print(df.columns.tolist())
+```
+
+> Note: the GPT-4o column name uses a non-breaking hyphen (`‑`, U+2011). Select it via `df.columns`
+> rather than typing the name manually.
+
+---
+
+## 📈 Evaluation and Statistics
 
 - Task: multi-label ICD-10 assignment from full discharge notes
 - Metrics: micro- and macro-averaged precision, recall, and F1-score
-- Levels:
-  - Three-character ICD-10 categories
-  - Full leaf-level specificity
-- Uncertainty: non-parametric bootstrap (95% CI)
-- Human benchmark: blinded clinician validation on a stratified subset
+- Levels: three-character categories and full leaf-level codes
+- Uncertainty: non-parametric bootstrap at the note level (10,000 resamples, 95% CI)
+- Human benchmark: blinded clinician validation on a stratified subset of 315 notes (Wilson score intervals)
 
 ---
 
 ## 🔐 Data Availability and Ethics
 
-Clinical data used in this study are **not included** in this repository due to
-privacy and ethical constraints.
+The **clinical notes are not included** in this repository because they contain sensitive health
+information. Only the ICD-10 code lists described above are distributed; they contain no clinical
+text and no protected health information (PHI).
 
-The `data/README.md` file describes the expected data format and how the
-experiments can be reproduced given appropriate institutional access.
-
-No protected health information (PHI) is distributed.
+Running the inference and translation notebooks requires the original de-identified notes. Access may
+be requested from the corresponding author, subject to approval by the Research Ethics Committee of
+the University of Campinas (CEP-UNICAMP; approval number 7,446,157; CAAE: 86136424.6.0000.5404) and a
+data use agreement.
 
 ---
+
+## 📬 Contact
+
+Ricardo da Silva Santos — ricardo.santos@ime.unicamp.br
